@@ -11,6 +11,7 @@ import '../../story/presentation/story_providers.dart';
 import '../../story/domain/story_model.dart';
 import 'package:image_picker/image_picker.dart';
 import 'widgets/connection_indicator.dart';
+import 'widgets/status_picker_bottom_sheet.dart';
 import '../../settings/presentation/widgets/chat_font_size_dialog.dart';
 
 class UnreadFilterNotifier extends Notifier<bool> {
@@ -33,53 +34,118 @@ class ChatListScreen extends ConsumerWidget {
     final currentUser = ref.watch(authStateProvider).value;
     final archivedIds = ref.watch(archivedChatIdsProvider);
     final showUnreadOnly = ref.watch(unreadFilterProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final avatarUrl = currentUser?.fullAvatarUrl;
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 62,
+        leadingWidth: 48,
+        titleSpacing: 6,
         leading: Padding(
-          padding: const EdgeInsets.all(8.0),
+          padding: const EdgeInsets.only(left: 8.0),
           child: AppAvatar(
             avatarUrl: avatarUrl,
             name: currentUser?.name ?? '',
-            radius: 20,
+            radius: 19,
             onTap: () => context.push('/settings'),
           ),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'ChatConnect',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-            if (currentUser != null && currentUser.name.isNotEmpty)
-              Text(
-                currentUser.name,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                ),
-                overflow: TextOverflow.ellipsis,
+            Text(
+              currentUser != null && currentUser.name.isNotEmpty
+                  ? 'ChatConnect · ${currentUser.name}'
+                  : 'ChatConnect',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            InkWell(
+              onTap: () => showStatusPickerBottomSheet(context),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF00A884).withValues(alpha: 0.22)
+                      : const Color(0xFFE8F5F1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF25D366).withValues(alpha: 0.5)
+                        : const Color(0xFF00A884).withValues(alpha: 0.4),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        (currentUser?.about != null &&
+                                currentUser!.about!.isNotEmpty)
+                            ? currentUser.about!
+                            : '🟢 Verfügbar',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? const Color(0xFF25D366)
+                              : const Color(0xFF007A63),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Icon(
+                      Icons.edit,
+                      size: 10,
+                      color: isDark
+                          ? const Color(0xFF25D366)
+                          : const Color(0xFF007A63),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
         actions: [
           const Center(child: ConnectionIndicator()),
           IconButton(
-            icon: const Icon(Icons.auto_awesome, color: Color(0xFF00A884)),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(),
+            icon: const Icon(Icons.auto_awesome, color: Color(0xFF00A884), size: 21),
             tooltip: 'ChatConnect-Assistent (KI-Bildgenerator)',
             onPressed: () => context.push('/assistant'),
           ),
           IconButton(
-            icon: const Icon(Icons.search),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(),
+            icon: const Icon(Icons.search, size: 22),
             onPressed: () => context.push('/search'),
           ),
           PopupMenuButton<String>(
+            padding: const EdgeInsets.only(left: 4, right: 8),
             onSelected: (value) {
-              if (value == 'logout') {
+              if (value == 'status') {
+                showStatusPickerBottomSheet(context);
+              } else if (value == 'logout') {
                 ref.read(authStateProvider.notifier).logout();
               } else if (value == 'new_group') {
                 context.push('/create_group');
@@ -104,6 +170,8 @@ class ChatListScreen extends ConsumerWidget {
                 showChatFontSizeDialog(context);
               } else if (value == 'user_guide') {
                 context.push('/user_guide');
+              } else if (value == 'version') {
+                _showVersionDialog(context);
               } else if (value == 'assistant') {
                 context.push('/assistant');
               } else if (value == 'settings') {
@@ -111,6 +179,43 @@ class ChatListScreen extends ConsumerWidget {
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'status',
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.circle,
+                      size: 14,
+                      color: Color(0xFF00A884),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Status & Ruhemodus',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            (currentUser?.about != null &&
+                                    currentUser!.about!.isNotEmpty)
+                                ? currentUser.about!
+                                : '🟢 Verfügbar',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const PopupMenuItem(
                 value: 'assistant',
                 child: Row(
@@ -155,6 +260,16 @@ class ChatListScreen extends ConsumerWidget {
               const PopupMenuItem(
                 value: 'user_guide',
                 child: Text('Benutzeranleitung'),
+              ),
+              const PopupMenuItem(
+                value: 'version',
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: Color(0xFF00A884)),
+                    SizedBox(width: 10),
+                    Text('App-Version & Updates'),
+                  ],
+                ),
               ),
               const PopupMenuItem(
                 value: 'settings',
@@ -637,4 +752,99 @@ class _StoryBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+void _showVersionDialog(BuildContext context) {
+  const currentVersion = '1.0.6';
+  const currentBuild = 9;
+
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Row(
+        children: [
+          Icon(Icons.info_outline, color: Color(0xFF00A884)),
+          SizedBox(width: 10),
+          Text(
+            'Version & Updates',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F5F1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFF00A884).withOpacity(0.3),
+              ),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.check_circle, color: Color(0xFF00A884), size: 28),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ChatConnect für Android',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      Text(
+                        'Version $currentVersion (Build $currentBuild)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF007A63),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '🟢 Installiert und aktuell',
+                        style: TextStyle(fontSize: 11, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Neuerungen in dieser Version:',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '• 🎙️ Sprachnachrichten: 1-Klick-Aufnahme & Timer\n'
+            '• 📅 Datumsanzeige bei Sprachnachrichten & Texten\n'
+            '• 📹 Verpasste Videoanrufe mit Datum & Löschfunktion\n'
+            '• 🛠️ Optimierte Menüleiste ohne Überlauf\n'
+            '• 🔊 Gleichbleibende Lautstärke ohne Absenken',
+            style: TextStyle(fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Server: rhz.internet-box.ch:8443',
+            style: TextStyle(fontSize: 11, color: Colors.grey),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text(
+            'Schließen',
+            style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF00A884)),
+          ),
+        ),
+      ],
+    ),
+  );
 }

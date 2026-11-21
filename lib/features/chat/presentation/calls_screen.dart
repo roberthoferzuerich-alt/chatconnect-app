@@ -79,10 +79,13 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
               final timeString = DateFormat(
                 'dd.MM.yyyy HH:mm',
               ).format(call.startedAt);
-              final iconColor = isOutgoing ? Colors.green : Colors.redAccent;
+              final isMissed = !isOutgoing && (call.status == 'missed' || call.status == 'declined');
+              final iconColor = isOutgoing
+                  ? Colors.green
+                  : (isMissed ? Colors.redAccent : Colors.green);
               final iconData = isOutgoing
                   ? Icons.call_made
-                  : Icons.call_received;
+                  : (isMissed ? Icons.call_missed : Icons.call_received);
               final callTypeIcon = call.type == 'video'
                   ? Icons.videocam
                   : Icons.phone;
@@ -102,8 +105,11 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                     Icon(iconData, size: 16, color: iconColor),
                     const SizedBox(width: 4),
                     Text(
-                      timeString,
-                      style: TextStyle(color: Colors.grey.shade600),
+                      isMissed ? 'Verpasst · $timeString' : timeString,
+                      style: TextStyle(
+                        color: isMissed ? Colors.redAccent.shade700 : Colors.grey.shade600,
+                        fontWeight: isMissed ? FontWeight.w500 : FontWeight.normal,
+                      ),
                     ),
                   ],
                 ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -45,6 +46,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isUploading = false;
   final _audioRecorder = AudioRecorder();
   bool _isRecording = false;
+  Timer? _recordTimer;
+  int _recordDurationSeconds = 0;
   String? _recordFilePath;
   bool _emojiShowing = false;
   String? _attachedImagePath;
@@ -71,6 +74,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    _recordTimer?.cancel();
     _msgCtrl.dispose();
     _inChatSearchCtrl.dispose();
     _scrollCtrl.dispose();
@@ -79,49 +83,176 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
+  String _formatRecordDuration(int sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   Future<void> _startRecording() async {
     try {
-      if (await _audioRecorder.hasPermission()) {
-        final dir = await getTemporaryDirectory();
-        _recordFilePath =
-            '${dir.path}/audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
-        await _audioRecorder.start(
-          const RecordConfig(),
-          path: _recordFilePath!,
-        );
-        setState(() {
-          _isRecording = true;
-        });
+      if (_isRecording) return;
+
+      var permStatus = await Permission.microphone.status;
+      if (!permStatus.isGranted) {
+        permStatus = await Permission.microphone.request();
       }
+      if (!permStatus.isGranted) {
+        final recPerm = await _audioRecorder.hasPermission();
+        if (!recPerm) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Mikrofon-Berechtigung erforderlich. Bitte in den Einstellungen erlauben.'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+          return;
+        }
+      }
+
+      final dir = await getTemporaryDirectory();
+      _recordFilePath =
+          '${dir.path}/audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _audioRecorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 128000, sampleRate: 44100),
+        path: _recordFilePath!,
+      );
+
+      _recordDurationSeconds = 0;
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (mounted && _isRecording) {
+          setState(() {
+            _recordDurationSeconds++;
+          });
+        }
+      });
+
+      setState(() {
+        _isRecording = true;
+      });
     } catch (e) {
       debugPrint('Error starting record: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Fehler beim Starten der Aufnahme: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
-  Future<void> _stopRecording() async {
+  Future<void> _cancelRecording() async {
+    _recordTimer?.cancel();
+    _recordTimer = null;
     try {
+      if (await _audioRecorder.isRecording()) {
+        await _audioRecorder.stop();
+      }
+      if (_recordFilePath != null) {
+        try {
+          final f = File(_recordFilePath!);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    setState(() {
+      _isRecording = false;
+      _recordDurationSeconds = 0;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Aufnahme abgebrochen'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopRecording({bool send = true}) async {
+    _recordTimer?.cancel();
+    _recordTimer = null;
+    try {
+      final isRec = await _audioRecorder.isRecording();
+      if (!isRec) {
+        setState(() {
+          _isRecording = false;
+          _recordDurationSeconds = 0;
+        });
+        return;
+      }
+
       final path = await _audioRecorder.stop();
+      final duration = _recordDurationSeconds;
       setState(() {
         _isRecording = false;
+        _recordDurationSeconds = 0;
       });
-      if (path != null) {
-        setState(() {
-          _isUploading = true;
-        });
+
+      if (!send || path == null) {
+        if (path != null) {
+          try {
+            final f = File(path);
+            if (f.existsSync()) f.deleteSync();
+          } catch (_) {}
+        }
+        return;
+      }
+
+      if (duration < 1) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Aufnahme zu kurz (mindestens 1 Sekunde aufnehmen).'),
+              duration: Duration(seconds: 1),
+            ),
+          );
+        }
+        try {
+          final f = File(path);
+          if (f.existsSync()) f.deleteSync();
+        } catch (_) {}
+        return;
+      }
+
+      setState(() {
+        _isUploading = true;
+      });
+      try {
         await ref
             .read(messagesProvider(widget.conversationId).notifier)
             .sendMessage(null, audioPath: path);
-        setState(() {
-          _isUploading = false;
-        });
         ref.invalidate(conversationsProvider);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Fehler beim Senden: $e')),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isUploading = false;
+          });
+        }
       }
     } catch (e) {
       setState(() {
         _isRecording = false;
         _isUploading = false;
+        _recordDurationSeconds = 0;
       });
       debugPrint('Error stopping record: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Fehler bei Aufnahme: $e')),
+        );
+      }
     }
   }
 
@@ -1612,7 +1743,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     return MarkdownBody(
       data: body,
-      selectable: true,
+      selectable: false,
       shrinkWrap: true,
       imageBuilder: (uri, title, alt) {
         return Padding(
@@ -2236,42 +2367,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           actions: [
             const Center(child: ConnectionIndicator()),
             if (otherUser != null) ...[
-              IconButton(
-                icon: const Icon(Icons.bug_report, color: Colors.red),
-                onPressed: () {
-                  final zegoUser = ZegoUIKit().getLocalUser();
-                  final inviteeId = otherUser.id.toString();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        zegoUser != null && zegoUser.id.isNotEmpty
-                            ? 'Lokal: ${zegoUser.name} (${zegoUser.id}) | Ziel: ${otherUser.name} ($inviteeId)'
-                            : 'Fehler: Zego ist NICHT verbunden!',
-                      ),
-                      duration: const Duration(seconds: 8),
-                    ),
-                  );
-                },
-              ),
               ZegoSendCallInvitationButton(
                 isVideoCall: false,
                 invitees: invitees,
                 resourceID: 'zego_data',
-                iconSize: const Size(24, 24),
-                buttonSize: const Size(48, 48),
+                iconSize: const Size(20, 20),
+                buttonSize: const Size(36, 36),
               ),
+              const SizedBox(width: 2),
               ZegoSendCallInvitationButton(
                 isVideoCall: true,
                 invitees: invitees,
                 resourceID: 'zego_data',
-                iconSize: const Size(24, 24),
-                buttonSize: const Size(48, 48),
+                iconSize: const Size(20, 20),
+                buttonSize: const Size(36, 36),
               ),
             ],
             IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              constraints: const BoxConstraints(),
               icon: Icon(
                 _showInChatSearch ? Icons.search_off : Icons.search,
                 color: _showInChatSearch ? const Color(0xFF00A884) : null,
+                size: 22,
               ),
               tooltip: 'Im Chat suchen',
               onPressed: () {
@@ -3160,10 +3279,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                       if (msg.createdAt != null)
                                         Text(
                                           DateFormat(
-                                            'HH:mm',
+                                            (isMe || msg.audioUrl != null)
+                                                ? 'dd.MM.yyyy HH:mm'
+                                                : 'HH:mm',
                                           ).format(msg.createdAt!.toLocal()),
                                           style: TextStyle(
-                                            fontSize: 11,
+                                            fontSize: (isMe || msg.audioUrl != null) ? 10 : 11,
                                             color: Colors.black.withOpacity(
                                               0.5,
                                             ),
@@ -3368,135 +3489,175 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                       Padding(
                         padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: Icon(
-                                _emojiShowing
-                                    ? Icons.keyboard
-                                    : Icons.emoji_emotions_outlined,
-                                color: Colors.teal,
-                              ),
-                              tooltip: _emojiShowing ? 'Tastatur' : 'Emojis',
-                              onPressed: () {
-                                setState(() {
-                                  _emojiShowing = !_emojiShowing;
-                                  if (_emojiShowing) {
-                                    _focusNode.unfocus();
-                                  } else {
-                                    _focusNode.requestFocus();
-                                  }
-                                });
-                              },
-                            ),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.attach_file,
-                                color: Colors.teal,
-                              ),
-                              tooltip: 'Anhang & Medien auswählen',
-                              onPressed: _isUploading
-                                  ? null
-                                  : _showImageSourceDialog,
-                            ),
-                            if (MediaQuery.of(context).size.width >= 600) ...[
-                              IconButton(
-                                icon: const Icon(Icons.photo_library_outlined, color: Colors.teal),
-                                tooltip: 'Bilder suchen & senden',
-                                onPressed: _isUploading ? null : () => _pickImage(ImageSource.gallery),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.description_outlined, color: Colors.indigo),
-                                tooltip: 'Files & Dokumente suchen',
-                                onPressed: _isUploading ? null : _pickDocument,
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.auto_awesome, color: Color(0xFF00A884)),
-                                tooltip: '✨ KI-Bildgenerator',
-                                onPressed: () => context.push('/assistant', extra: widget.conversationId),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.view_in_ar, color: Colors.lightBlue),
-                                tooltip: '🧊 3D-Modell-Generator',
-                                onPressed: _showStlGeneratorDialog,
-                              ),
-                              IconButton(
-                                icon: Icon(Icons.poll_outlined, color: Colors.amber.shade800),
-                                tooltip: '📊 Umfrage erstellen',
-                                onPressed: _showCreatePollDialog,
-                              ),
-                            ],
-                            Expanded(
-                              child: TextField(
-                                controller: _msgCtrl,
-                                focusNode: _focusNode,
-                                keyboardType: TextInputType.multiline,
-                                textCapitalization: TextCapitalization.sentences,
-                                autocorrect: true,
-                                enableSuggestions: true,
-                                spellCheckConfiguration: const SpellCheckConfiguration(),
-                                minLines: 1,
-                                maxLines: 5,
-                                textInputAction: chatsSettings.sendWithEnter
-                                    ? TextInputAction.send
-                                    : TextInputAction.newline,
-                                decoration: InputDecoration(
-                                  hintText: 'Nachricht schreiben...',
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(24),
+                        child: _isRecording
+                            ? Row(
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                    tooltip: 'Aufnahme verwerfen',
+                                    onPressed: _cancelRecording,
                                   ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.fiber_manual_record, color: Colors.red, size: 16),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Aufnahme: ${_formatRecordDuration(_recordDurationSeconds)}',
+                                    style: const TextStyle(
+                                      color: Colors.red,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
                                   ),
-                                  suffixIcon: IconButton(
-                                    icon: const Text('✨', style: TextStyle(fontSize: 16)),
-                                    tooltip: '✨ Rechtschreibung prüfen & korrigieren',
-                                    onPressed: _triggerSpellCheck,
-                                  ),
-                                ),
-                                onSubmitted: chatsSettings.sendWithEnter
-                                    ? (_) => _send()
-                                    : null,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _msgCtrl,
-                              builder: (context, value, child) {
-                                final hasText =
-                                    value.text.trim().isNotEmpty ||
-                                    _attachedImagePath != null ||
-                                    _attachedDocumentPath != null;
-                                if (hasText) {
-                                  return CircleAvatar(
-                                    backgroundColor: Colors.teal,
-                                    child: IconButton(
-                                      icon: const Icon(
-                                        Icons.send,
-                                        color: Colors.white,
+                                  const Spacer(),
+                                  TextButton.icon(
+                                    onPressed: () => _stopRecording(send: true),
+                                    icon: const Icon(Icons.send, color: Colors.teal, size: 20),
+                                    label: const Text(
+                                      'Senden',
+                                      style: TextStyle(
+                                        color: Colors.teal,
+                                        fontWeight: FontWeight.bold,
                                       ),
-                                      onPressed: _send,
-                                    ),
-                                  );
-                                }
-                                return GestureDetector(
-                                  onLongPress: _startRecording,
-                                  onLongPressUp: _stopRecording,
-                                  child: CircleAvatar(
-                                    backgroundColor: _isRecording
-                                        ? Colors.red
-                                        : Colors.teal,
-                                    child: Icon(
-                                      _isRecording ? Icons.stop : Icons.mic,
-                                      color: Colors.white,
                                     ),
                                   ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  IconButton(
+                                    icon: Icon(
+                                      _emojiShowing
+                                          ? Icons.keyboard
+                                          : Icons.emoji_emotions_outlined,
+                                      color: Colors.teal,
+                                    ),
+                                    tooltip: _emojiShowing ? 'Tastatur' : 'Emojis',
+                                    onPressed: () {
+                                      setState(() {
+                                        _emojiShowing = !_emojiShowing;
+                                        if (_emojiShowing) {
+                                          _focusNode.unfocus();
+                                        } else {
+                                          _focusNode.requestFocus();
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.attach_file,
+                                      color: Colors.teal,
+                                    ),
+                                    tooltip: 'Anhang & Medien auswählen',
+                                    onPressed: _isUploading
+                                        ? null
+                                        : _showImageSourceDialog,
+                                  ),
+                                  if (MediaQuery.of(context).size.width >= 600) ...[
+                                    IconButton(
+                                      icon: const Icon(Icons.photo_library_outlined, color: Colors.teal),
+                                      tooltip: 'Bilder suchen & senden',
+                                      onPressed: _isUploading ? null : () => _pickImage(ImageSource.gallery),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.description_outlined, color: Colors.indigo),
+                                      tooltip: 'Files & Dokumente suchen',
+                                      onPressed: _isUploading ? null : _pickDocument,
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.auto_awesome, color: Color(0xFF00A884)),
+                                      tooltip: '✨ KI-Bildgenerator',
+                                      onPressed: () => context.push('/assistant', extra: widget.conversationId),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.view_in_ar, color: Colors.lightBlue),
+                                      tooltip: '🧊 3D-Modell-Generator',
+                                      onPressed: _showStlGeneratorDialog,
+                                    ),
+                                    IconButton(
+                                      icon: Icon(Icons.poll_outlined, color: Colors.amber.shade800),
+                                      tooltip: '📊 Umfrage erstellen',
+                                      onPressed: _showCreatePollDialog,
+                                    ),
+                                  ],
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _msgCtrl,
+                                      focusNode: _focusNode,
+                                      keyboardType: TextInputType.multiline,
+                                      textCapitalization: TextCapitalization.sentences,
+                                      autocorrect: true,
+                                      enableSuggestions: true,
+                                      spellCheckConfiguration: const SpellCheckConfiguration(),
+                                      minLines: 1,
+                                      maxLines: 5,
+                                      textInputAction: chatsSettings.sendWithEnter
+                                          ? TextInputAction.send
+                                          : TextInputAction.newline,
+                                      decoration: InputDecoration(
+                                        hintText: 'Nachricht schreiben...',
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(24),
+                                        ),
+                                        contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 10,
+                                        ),
+                                        suffixIcon: IconButton(
+                                          icon: const Text('✨', style: TextStyle(fontSize: 16)),
+                                          tooltip: '✨ Rechtschreibung prüfen & korrigieren',
+                                          onPressed: _triggerSpellCheck,
+                                        ),
+                                      ),
+                                      onSubmitted: chatsSettings.sendWithEnter
+                                          ? (_) => _send()
+                                          : null,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _msgCtrl,
+                                    builder: (context, value, child) {
+                                      final hasText =
+                                          value.text.trim().isNotEmpty ||
+                                          _attachedImagePath != null ||
+                                          _attachedDocumentPath != null;
+                                      if (hasText) {
+                                        return CircleAvatar(
+                                          backgroundColor: Colors.teal,
+                                          child: IconButton(
+                                            icon: const Icon(
+                                              Icons.send,
+                                              color: Colors.white,
+                                            ),
+                                            onPressed: _send,
+                                          ),
+                                        );
+                                      }
+                                      return GestureDetector(
+                                        onTap: () {
+                                          if (_isRecording) {
+                                            _stopRecording(send: true);
+                                          } else {
+                                            _startRecording();
+                                          }
+                                        },
+                                        onLongPress: _startRecording,
+                                        onLongPressUp: () => _stopRecording(send: true),
+                                        child: CircleAvatar(
+                                          backgroundColor: _isRecording
+                                              ? Colors.red
+                                              : Colors.teal,
+                                          child: Icon(
+                                            _isRecording ? Icons.stop : Icons.mic,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),
