@@ -335,6 +335,257 @@ class ChatsSettingsScreen extends ConsumerWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: Text(
+              'Drucker-Schriftgröße 🖨️',
+              style: TextStyle(
+                color: Color(0xFF00A884),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('Schriftgröße beim Ausdrucken'),
+            subtitle: Text(
+              '${settings.printFontSize.toInt()} pt '
+              '(${settings.printFontSize <= 11 ? "Kompakt" : settings.printFontSize <= 13 ? "Standard" : settings.printFontSize <= 17 ? "Vorlese-Schrift 📖" : "Sehr groß"})',
+            ),
+            trailing: IconButton(
+              tooltip: 'Standard (12 pt) wiederherstellen',
+              icon: const Icon(Icons.refresh),
+              onPressed: () =>
+                  notifier.updateDoubleSetting('printFontSize', 12.0),
+            ),
+          ),
+          // Live-Papiervorschau für den Ausdruck
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.only(left: 8),
+                    decoration: const BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: Color(0xFF00A884), width: 3),
+                      ),
+                    ),
+                    child: Text(
+                      'Die freche Karotte 🥕',
+                      style: TextStyle(
+                        fontSize: settings.printFontSize * 1.25,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF0F766E),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Es war einmal eine kleine, mutige Karotte im Garten – ideal zum gemütlichen Vorlesen!',
+                    style: TextStyle(
+                      fontSize: settings.printFontSize,
+                      color: Colors.black87,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Slider(
+            value: settings.printFontSize,
+            min: 10.0,
+            max: 22.0,
+            divisions: 12,
+            activeColor: const Color(0xFF00A884),
+            label: '${settings.printFontSize.toInt()} pt',
+            onChanged: (val) =>
+                notifier.updateDoubleSetting('printFontSize', val),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('10 pt', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Text('Standard (12 pt)', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Text('Vorlesen (16+)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF00A884))),
+                Text('22 pt', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.grey)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          CheckboxListTile(
+            activeColor: const Color(0xFF00A884),
+            title: const Text('Schönes Deckblatt mitdrucken 📖'),
+            subtitle: const Text(
+              'Druckt eine gestaltete Titelseite mit Überschrift, Titelbild & Datum vor der Geschichte.',
+            ),
+            value: settings.printCoverPage,
+            onChanged: (val) =>
+                notifier.updateSetting('printCoverPage', val ?? false),
+          ),
+          const SizedBox(height: 8),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Text(
+              'Malvorlagen (Beifahrer) 🎨',
+              style: TextStyle(
+                color: Color(0xFF00A884),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 2.0),
+            child: Text(
+              'Wenn du den Beifahrer um eine Malvorlage bittest (z. B. „Erstelle eine Malvorlage von einer frechen Karotte“), nutzt er diese Vorgaben:',
+              style: TextStyle(fontSize: 12.5, color: Colors.grey),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Seitenformat der Malvorlage',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Hochformat (A4 / 3:4)'),
+                      selected: settings.coloringPageFormat == '3:4',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageFormat',
+                        '3:4',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Querformat (4:3)'),
+                      selected: settings.coloringPageFormat == '4:3',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageFormat',
+                        '4:3',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Quadrat (1:1)'),
+                      selected: settings.coloringPageFormat == '1:1',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageFormat',
+                        '1:1',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Zeichenstil & Detailgrad',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Einfach (dicke Linien) 🖍️'),
+                      selected: settings.coloringPageStyle == 'einfach',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageStyle',
+                        'einfach',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Standard 🎨'),
+                      selected: settings.coloringPageStyle == 'standard',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageStyle',
+                        'standard',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Detailreich ✨'),
+                      selected: settings.coloringPageStyle == 'detailliert',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPageStyle',
+                        'detailliert',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Druckgröße auf dem Papier (A4)',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Klein (Postkarte)'),
+                      selected: settings.coloringPagePrintSize == 'klein',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPagePrintSize',
+                        'klein',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Mittel (Halbe Seite)'),
+                      selected: settings.coloringPagePrintSize == 'mittel',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPagePrintSize',
+                        'mittel',
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Groß (Ganze Seite A4) 📄'),
+                      selected: settings.coloringPagePrintSize == 'gross',
+                      selectedColor: const Color(0xFF00A884).withValues(alpha: 0.2),
+                      onSelected: (_) => notifier.updateStringSetting(
+                        'coloringPagePrintSize',
+                        'gross',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Text(
               'Medien & Upload',
               style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold),
             ),

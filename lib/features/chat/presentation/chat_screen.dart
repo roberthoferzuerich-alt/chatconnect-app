@@ -30,6 +30,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'chat_providers.dart';
+import '../../../core/api/api_client.dart';
+import '../services/markdown_print_service.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   final int conversationId;
@@ -289,6 +291,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
 
     try {
+      final chatSettings = ref.read(chatsSettingsProvider);
       await ref
           .read(messagesProvider(widget.conversationId).notifier)
           .sendMessage(
@@ -296,6 +299,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             imagePath: imageToSend,
             documentPath: docToSend,
             documentName: docName,
+            coloringFormat: chatSettings.coloringPageFormat,
+            coloringStyle: chatSettings.coloringPageStyle,
           );
       ref.invalidate(conversationsProvider);
 
@@ -764,149 +769,232 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ref.read(pinnedMessagesProvider)[widget.conversationId] == msg.id;
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Wrap(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: ['👍', '❤️', '😂', '😮', '🎉', '🔥'].map((emoji) {
-                  return GestureDetector(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: ['👍', '❤️', '😂', '😮', '🎉', '🔥'].map((emoji) {
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.pop(context);
+                          ref
+                              .read(
+                                messagesProvider(widget.conversationId).notifier,
+                              )
+                              .toggleReaction(msg.id, emoji);
+                        },
+                        child: Text(emoji, style: const TextStyle(fontSize: 28)),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: const Icon(Icons.reply, color: Color(0xFF00A884)),
+                  title: const Text('Antworten / Zitieren'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() {
+                      _replyingToMsg = msg;
+                      _replyingToSender = senderName;
+                    });
+                    _focusNode.requestFocus();
+                  },
+                ),
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: const Icon(Icons.forward, color: Colors.teal),
+                  title: const Text('Nachricht / Datei weiterleiten ↪️'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showForwardMessageDialog(msg);
+                  },
+                ),
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: Icon(
+                    isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    color: Colors.amber.shade800,
+                  ),
+                  title: Text(
+                    isPinned
+                        ? 'Anpinnen oben im Chat aufheben 📌'
+                        : 'Oben im Chat anpinnen 📌',
+                  ),
+                  onTap: () async {
+                    Navigator.pop(context);
+                    final nowPinned = await ref
+                        .read(pinnedMessagesProvider.notifier)
+                        .togglePin(widget.conversationId, msg.id);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            nowPinned
+                                ? '📌 Nachricht oben im Chat angepinnt'
+                                : '📌 Anpinnen aufgehoben',
+                          ),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: Icon(
+                    isStarred ? Icons.star : Icons.star_border,
+                    color: Colors.amber.shade700,
+                  ),
+                  title: Text(
+                    isStarred
+                        ? 'Stern-Markierung entfernen'
+                        : 'Mit Stern markieren ⭐',
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    ref.read(starredMessageIdsProvider.notifier).toggle(msg.id);
+                  },
+                ),
+                if (msg.content.isNotEmpty)
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(Icons.copy),
+                    title: const Text('Kopieren'),
                     onTap: () {
                       Navigator.pop(context);
-                      ref
-                          .read(
-                            messagesProvider(widget.conversationId).notifier,
-                          )
-                          .toggleReaction(msg.id, emoji);
+                      Clipboard.setData(
+                        ClipboardData(text: _stripQuotePrefix(msg.content)),
+                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(const SnackBar(content: Text('Kopiert!')));
                     },
-                    child: Text(emoji, style: const TextStyle(fontSize: 28)),
-                  );
-                }).toList(),
-              ),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.reply, color: Color(0xFF00A884)),
-              title: const Text('Antworten / Zitieren'),
-              onTap: () {
-                Navigator.pop(context);
-                setState(() {
-                  _replyingToMsg = msg;
-                  _replyingToSender = senderName;
-                });
-                _focusNode.requestFocus();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.forward, color: Colors.teal),
-              title: const Text('Nachricht / Datei weiterleiten ↪️'),
-              onTap: () {
-                Navigator.pop(context);
-                _showForwardMessageDialog(msg);
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-                color: Colors.amber.shade800,
-              ),
-              title: Text(
-                isPinned
-                    ? 'Anpinnen oben im Chat aufheben 📌'
-                    : 'Oben im Chat anpinnen 📌',
-              ),
-              onTap: () async {
-                Navigator.pop(context);
-                final nowPinned = await ref
-                    .read(pinnedMessagesProvider.notifier)
-                    .togglePin(widget.conversationId, msg.id);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        nowPinned
-                            ? '📌 Nachricht oben im Chat angepinnt'
-                            : '📌 Anpinnen aufgehoben',
-                      ),
-                      duration: const Duration(seconds: 2),
+                  ),
+                if (msg.content.isNotEmpty || msg.imageUrl != null)
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(
+                      Icons.print_rounded,
+                      color: Color(0xFF00A884),
                     ),
-                  );
-                }
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                isStarred ? Icons.star : Icons.star_border,
-                color: Colors.amber.shade700,
-              ),
-              title: Text(
-                isStarred
-                    ? 'Stern-Markierung entfernen'
-                    : 'Mit Stern markieren ⭐',
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                ref.read(starredMessageIdsProvider.notifier).toggle(msg.id);
-              },
-            ),
-            if (msg.content.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('Kopieren'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Clipboard.setData(
-                    ClipboardData(text: _stripQuotePrefix(msg.content)),
-                  );
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('Kopiert!')));
-                },
-              ),
-            if (isMe && msg.content.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.edit_outlined, color: Colors.teal),
-                title: const Text('Nachricht bearbeiten ✏️'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showEditMessageDialog(msg);
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('Löschen', style: TextStyle(color: Colors.red)),
-              onTap: () async {
-                Navigator.pop(context);
-                try {
-                  await ref
-                      .read(messagesProvider(widget.conversationId).notifier)
-                      .deleteMessage(msg.id);
-                } catch (e) {
-                  String errorMsg = e.toString();
-                  if (e is import_dio.DioException && e.response != null) {
+                    title: const Text('Formatiert drucken (inkl. Bilder) 🖨️'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _printMessageAsMarkdown(msg, senderName);
+                    },
+                  ),
+                if (isMe && msg.content.isNotEmpty)
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(Icons.edit_outlined, color: Colors.teal),
+                    title: const Text('Nachricht bearbeiten ✏️'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showEditMessageDialog(msg);
+                    },
+                  ),
+                ListTile(
+                  visualDensity: VisualDensity.compact,
+                  leading: const Icon(Icons.delete, color: Colors.red),
+                  title: const Text('Löschen', style: TextStyle(color: Colors.red)),
+                  onTap: () async {
+                    Navigator.pop(context);
                     try {
-                      errorMsg =
-                          e.response?.data['message'] ??
-                          e.response?.data.toString() ??
-                          e.toString();
-                    } catch (_) {
-                      errorMsg = e.response?.data.toString() ?? e.toString();
+                      await ref
+                          .read(messagesProvider(widget.conversationId).notifier)
+                          .deleteMessage(msg.id);
+                    } catch (e) {
+                      String errorMsg = e.toString();
+                      if (e is import_dio.DioException && e.response != null) {
+                        try {
+                          errorMsg =
+                              e.response?.data['message'] ??
+                              e.response?.data.toString() ??
+                              e.toString();
+                        } catch (_) {
+                          errorMsg = e.response?.data.toString() ?? e.toString();
+                        }
+                      }
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Backend-Fehler: $errorMsg')),
+                        );
+                      }
                     }
-                  }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Backend-Fehler: $errorMsg')),
-                    );
-                  }
-                }
-              },
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _printMessageAsMarkdown(Message msg, String senderName) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text('🖨️ Bereite Druckdokument (inkl. Bilder) vor...'),
+            ),
+          ],
+        ),
+        duration: Duration(seconds: 10),
+      ),
+    );
+
+    try {
+      final cleanMarkdown = _stripQuotePrefix(msg.content);
+      final chatSettings = ref.read(chatsSettingsProvider);
+      await MarkdownPrintService.printMarkdownMessage(
+        rawMarkdown: cleanMarkdown,
+        senderName: senderName,
+        createdAt: msg.createdAt,
+        attachedImageUrl: msg.imageUrl,
+        dio: ref.read(apiClientProvider),
+        baseFontSize: chatSettings.printFontSize,
+        includeCoverPage: chatSettings.printCoverPage,
+        imagePrintSize: chatSettings.coloringPagePrintSize,
+      );
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Drucken fehlgeschlagen: $e'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    }
   }
 
   void _showEditMessageDialog(Message msg) {
@@ -3634,24 +3722,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                           ),
                                         );
                                       }
-                                      return GestureDetector(
-                                        onTap: () {
-                                          if (_isRecording) {
-                                            _stopRecording(send: true);
-                                          } else {
-                                            _startRecording();
-                                          }
-                                        },
-                                        onLongPress: _startRecording,
-                                        onLongPressUp: () => _stopRecording(send: true),
-                                        child: CircleAvatar(
-                                          backgroundColor: _isRecording
-                                              ? Colors.red
-                                              : Colors.teal,
-                                          child: Icon(
+                                      return CircleAvatar(
+                                        backgroundColor: _isRecording
+                                            ? Colors.red
+                                            : Colors.teal,
+                                        child: IconButton(
+                                          icon: Icon(
                                             _isRecording ? Icons.stop : Icons.mic,
                                             color: Colors.white,
                                           ),
+                                          tooltip: _isRecording
+                                              ? 'Aufnahme beenden & senden'
+                                              : 'Sprachnachricht aufnehmen',
+                                          onPressed: () {
+                                            HapticFeedback.lightImpact();
+                                            if (_isRecording) {
+                                              _stopRecording(send: true);
+                                            } else {
+                                              _startRecording();
+                                            }
+                                          },
                                         ),
                                       );
                                     },

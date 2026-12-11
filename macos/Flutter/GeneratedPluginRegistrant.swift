@@ -21,14 +21,15 @@ import flutter_volume_controller
 import gal
 import just_audio
 import package_info_plus
-import record_macos
+import printing
+import record_darwin
 import screen_brightness_macos
 import share_plus
 import shared_preferences_foundation
 import sqflite_darwin
 import video_player_avfoundation
 import wakelock_plus
-import zego_express_engine
+import zego_express_engine_for_uikit
 import zego_zim
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
@@ -48,7 +49,8 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   GalPlugin.register(with: registry.registrar(forPlugin: "GalPlugin"))
   JustAudioPlugin.register(with: registry.registrar(forPlugin: "JustAudioPlugin"))
   FPPPackageInfoPlusPlugin.register(with: registry.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))
-  RecordMacOsPlugin.register(with: registry.registrar(forPlugin: "RecordMacOsPlugin"))
+  PrintingPlugin.register(with: registry.registrar(forPlugin: "PrintingPlugin"))
+  RecordDarwinPlugin.register(with: registry.registrar(forPlugin: "RecordDarwinPlugin"))
   ScreenBrightnessMacosPlugin.register(with: registry.registrar(forPlugin: "ScreenBrightnessMacosPlugin"))
   SharePlusMacosPlugin.register(with: registry.registrar(forPlugin: "SharePlusMacosPlugin"))
   SharedPreferencesPlugin.register(with: registry.registrar(forPlugin: "SharedPreferencesPlugin"))

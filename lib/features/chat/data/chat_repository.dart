@@ -72,6 +72,8 @@ class ChatRepository {
     String? audioPath,
     String? documentPath,
     String? documentName,
+    String? coloringFormat,
+    String? coloringStyle,
   }) async {
     FormData? formData;
     if (imagePath != null || audioPath != null || documentPath != null) {
@@ -85,12 +87,19 @@ class ChatRepository {
             filename: documentName,
           ),
         if (documentName != null) 'file_name': documentName,
+        if (coloringFormat != null) 'coloring_format': coloringFormat,
+        if (coloringStyle != null) 'coloring_style': coloringStyle,
       });
     }
 
     final res = await _dio.post(
       'conversations/$conversationId/messages',
-      data: formData ?? {'content': content},
+      data: formData ??
+          {
+            'content': content,
+            if (coloringFormat != null) 'coloring_format': coloringFormat,
+            if (coloringStyle != null) 'coloring_style': coloringStyle,
+          },
     );
     return Message.fromJson(res.data);
   }

@@ -8,9 +8,10 @@ list(APPEND FLUTTER_PLUGIN_LIST
   file_selector_linux
   flutter_secure_storage_linux
   flutter_volume_controller
+  printing
   record_linux
   url_launcher_linux
-  zego_express_engine
+  zego_express_engine_for_uikit
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

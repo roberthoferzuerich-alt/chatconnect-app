@@ -317,6 +317,8 @@ class MessagesNotifier extends StateNotifier<AsyncValue<List<Message>>> {
     String? audioPath,
     String? documentPath,
     String? documentName,
+    String? coloringFormat,
+    String? coloringStyle,
   }) async {
     try {
       final newMsg = await _repo.sendMessage(
@@ -326,6 +328,8 @@ class MessagesNotifier extends StateNotifier<AsyncValue<List<Message>>> {
         audioPath: audioPath,
         documentPath: documentPath,
         documentName: documentName,
+        coloringFormat: coloringFormat,
+        coloringStyle: coloringStyle,
       );
       if (state.hasValue) {
         state = AsyncValue.data([...state.value!, newMsg]);

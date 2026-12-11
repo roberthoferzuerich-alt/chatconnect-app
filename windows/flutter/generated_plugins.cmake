@@ -12,11 +12,12 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_volume_controller
   gal
   permission_handler_windows
+  printing
   record_windows
   screen_brightness_windows
-  share_plus
   url_launcher_windows
-  zego_express_engine
+  share_plus
+  zego_express_engine_for_uikit
   zego_zim
 )
 

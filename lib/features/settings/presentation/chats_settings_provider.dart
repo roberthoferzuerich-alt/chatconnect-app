@@ -13,6 +13,11 @@ class ChatsSettingsState {
   final double imageUploadSize;
   final double thumbnailSize;
   final double chatFontSize;
+  final double printFontSize;
+  final bool printCoverPage;
+  final String coloringPageFormat;
+  final String coloringPageStyle;
+  final String coloringPagePrintSize;
   final String? wallpaperPath;
 
   ChatsSettingsState({
@@ -24,6 +29,11 @@ class ChatsSettingsState {
     this.imageUploadSize = 1024.0,
     this.thumbnailSize = 100.0,
     this.chatFontSize = 16.0,
+    this.printFontSize = 12.0,
+    this.printCoverPage = true,
+    this.coloringPageFormat = '3:4',
+    this.coloringPageStyle = 'einfach',
+    this.coloringPagePrintSize = 'gross',
     this.wallpaperPath,
   });
 
@@ -36,6 +46,11 @@ class ChatsSettingsState {
     double? imageUploadSize,
     double? thumbnailSize,
     double? chatFontSize,
+    double? printFontSize,
+    bool? printCoverPage,
+    String? coloringPageFormat,
+    String? coloringPageStyle,
+    String? coloringPagePrintSize,
     String? wallpaperPath,
     bool clearWallpaper = false,
   }) {
@@ -49,6 +64,12 @@ class ChatsSettingsState {
       imageUploadSize: imageUploadSize ?? this.imageUploadSize,
       thumbnailSize: thumbnailSize ?? this.thumbnailSize,
       chatFontSize: chatFontSize ?? this.chatFontSize,
+      printFontSize: printFontSize ?? this.printFontSize,
+      printCoverPage: printCoverPage ?? this.printCoverPage,
+      coloringPageFormat: coloringPageFormat ?? this.coloringPageFormat,
+      coloringPageStyle: coloringPageStyle ?? this.coloringPageStyle,
+      coloringPagePrintSize:
+          coloringPagePrintSize ?? this.coloringPagePrintSize,
       wallpaperPath: clearWallpaper ? null : (wallpaperPath ?? this.wallpaperPath),
     );
   }
@@ -72,6 +93,12 @@ class ChatsSettingsNotifier extends Notifier<ChatsSettingsState> {
       imageUploadSize: prefs.getDouble('imageUploadSize') ?? 1024.0,
       thumbnailSize: prefs.getDouble('thumbnailSize') ?? 100.0,
       chatFontSize: prefs.getDouble('chatFontSize') ?? 16.0,
+      printFontSize: (prefs.getDouble('printFontSize') ?? 12.0).clamp(10.0, 22.0),
+      printCoverPage: prefs.getBool('printCoverPage') ?? true,
+      coloringPageFormat: prefs.getString('coloringPageFormat') ?? '3:4',
+      coloringPageStyle: prefs.getString('coloringPageStyle') ?? 'einfach',
+      coloringPagePrintSize:
+          prefs.getString('coloringPagePrintSize') ?? 'gross',
       wallpaperPath: prefs.getString('chat_wallpaper_path'),
     );
   }
@@ -126,6 +153,9 @@ class ChatsSettingsNotifier extends Notifier<ChatsSettingsState> {
       case 'sendWithEnter':
         state = state.copyWith(sendWithEnter: value);
         break;
+      case 'printCoverPage':
+        state = state.copyWith(printCoverPage: value);
+        break;
     }
   }
 
@@ -138,6 +168,20 @@ class ChatsSettingsNotifier extends Notifier<ChatsSettingsState> {
       state = state.copyWith(thumbnailSize: value);
     } else if (key == 'chatFontSize') {
       state = state.copyWith(chatFontSize: value);
+    } else if (key == 'printFontSize') {
+      state = state.copyWith(printFontSize: value.clamp(10.0, 22.0));
+    }
+  }
+
+  Future<void> updateStringSetting(String key, String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value);
+    if (key == 'coloringPageFormat') {
+      state = state.copyWith(coloringPageFormat: value);
+    } else if (key == 'coloringPageStyle') {
+      state = state.copyWith(coloringPageStyle: value);
+    } else if (key == 'coloringPagePrintSize') {
+      state = state.copyWith(coloringPagePrintSize: value);
     }
   }
 }
