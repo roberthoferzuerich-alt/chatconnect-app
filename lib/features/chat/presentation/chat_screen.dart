@@ -895,6 +895,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       _printMessageAsMarkdown(msg, senderName);
                     },
                   ),
+                if (msg.imageUrl != null || msg.content.contains('/storage/'))
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(
+                      Icons.save_alt_rounded,
+                      color: Colors.indigo,
+                    ),
+                    title: const Text('Bild auf Synology sichern 💾'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _archiveMessageToSynology(msg);
+                    },
+                  ),
                 if (isMe && msg.content.isNotEmpty)
                   ListTile(
                     visualDensity: VisualDensity.compact,
@@ -941,6 +954,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _archiveMessageToSynology(Message msg) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('💾 Sichere Bild auf Synology NAS...'),
+        duration: Duration(seconds: 6),
+      ),
+    );
+    try {
+      final resultMsg = await ref
+          .read(chatRepositoryProvider)
+          .archiveMessageToSynology(msg.id);
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(resultMsg),
+            backgroundColor: const Color(0xFF00A884),
+          ),
+        );
+      }
+    } catch (e) {
+      String errText = e.toString();
+      if (e is import_dio.DioException && e.response?.data is Map) {
+        errText = e.response?.data['message']?.toString() ?? errText;
+      }
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Synology: $errText'),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _printMessageAsMarkdown(Message msg, String senderName) async {

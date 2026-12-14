@@ -108,6 +108,16 @@ class ChatRepository {
     await _dio.post('conversations/$conversationId/read');
   }
 
+  Future<String> archiveMessageToSynology(int messageId, {String? mode}) async {
+    final res = await _dio.post(
+      'messages/$messageId/synology',
+      data: mode != null ? {'mode': mode} : {},
+    );
+    return (res.data is Map && res.data['message'] != null)
+        ? res.data['message'].toString()
+        : '💾 Bild auf Synology gesichert!';
+  }
+
   Future<void> markAllAsRead() async {
     await _dio.post('messages/mark-all-read');
   }
