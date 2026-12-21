@@ -294,6 +294,187 @@ Für 3D-Druck-Fans und Tüftler bietet ChatConnect eine direkte Schnittstelle zu
    - **`[🧊 In 3D-STL umwandeln (Pi)]`**: Sendet den Code direkt an deinen **Raspberry Pi**! Der Pi nutzt sein installiertes OpenSCAD, kompiliert den Code in **1–2 Sekunden** in eine fertige `.stl`-Datei und öffnet sie **sofort live im integrierten 3D-Viewer von ChatConnect**.
 3. **Direkt zum 3D-Drucker:** Im 3D-Viewer kannst du das Modell dreidimensional drehen, vermessen und als fertige STL-Datei für deinen Slicer (z. B. Cura oder PrusaSlicer) herunterladen!
 
+### Konkrete OpenSCAD-Beispiele zum direkten Ausprobieren
+
+#### Beispiel 1: Hundehütte mit abnehmbarem Dach + Mittelschnauzer & Welpe 🐕
+- **Beispiel-Befehl an den Beifahrer:** *„Erstelle ein OpenSCAD-Projekt für eine Hundehütte mit abnehmbarem Dach, dazu einen Mittelschnauzer und ein Junges.“*
+- **Parameter ganz oben:** Über `teil` kannst du umschalten zwischen `"alle"` (Vorschau), `"huette"`, `"dach"` und `"hunde"` (für den Einzeldruck). Mit `dach_abheben` siehst du in der Vorschau direkt, wie das Dach abgehoben wird.
+
+```openscad
+// =====================================================
+// Hundehuette mit abnehmbarem Dach + Mittelschnauzer & Welpe
+// =====================================================
+teil = "alle";       // "alle", "huette", "dach", "hunde"
+breite = 80;         // Aussenbreite (mm)
+tiefe = 90;          // Aussentiefe (mm)
+wand_hoehe = 52;     // Wandhoehe bis Dachkante (mm)
+dach_hoehe = 30;     // Hoehe des Giebeldachs (mm)
+wand = 4;            // Wandstaerke (mm)
+tuer_b = 34;         // Tuerbreite (mm)
+tuer_h = 38;         // Tuerhoehe bis Scheitel (mm)
+ueberstand = 6;      // Dachueberstand rundum (mm)
+spiel = 0.6;         // Passspiel fuer den Dachrand (mm)
+dach_abheben = 12;   // In der Vorschau Dach leicht anheben (mm)
+$fn = 28;
+
+module huette() {
+    difference() {
+        union() {
+            // Boden + Waende
+            cube([breite, tiefe, wand_hoehe]);
+            // Kleine Eingangsschwelle
+            translate([breite/2 - tuer_b/2 - 4, -3, 0])
+                cube([tuer_b + 8, 4, 3]);
+        }
+        // Innenraum (oben offen fuer abnehmbares Dach)
+        translate([wand, wand, wand])
+            cube([breite - 2*wand, tiefe - 2*wand, wand_hoehe + 2]);
+        // Rundbogen-Eingang
+        translate([breite/2, -1, 0])
+            hull() {
+                translate([-tuer_b/2, 0, wand])
+                    cube([tuer_b, wand + 3, tuer_h - tuer_b/2 - wand]);
+                translate([0, 0, tuer_h - tuer_b/2])
+                    rotate([-90, 0, 0])
+                        cylinder(h = wand + 3, d = tuer_b);
+            }
+    }
+}
+
+module dach() {
+    // Innerer Zentrierrand (greift sauber in die Huette)
+    translate([wand + spiel, wand + spiel, -4])
+        difference() {
+            cube([breite - 2*(wand + spiel), tiefe - 2*(wand + spiel), 4]);
+            translate([3, 3, -1])
+                cube([breite - 2*(wand + spiel) - 6, tiefe - 2*(wand + spiel) - 6, 6]);
+        }
+
+    // Satteldach mit Ueberstand
+    translate([-ueberstand, tiefe + ueberstand, 0])
+        rotate([90, 0, 0])
+            linear_extrude(height = tiefe + 2*ueberstand)
+                polygon([
+                    [0, 0],
+                    [breite + 2*ueberstand, 0],
+                    [breite + 2*ueberstand, 4],
+                    [(breite + 2*ueberstand)/2, dach_hoehe],
+                    [0, 4]
+                ]);
+}
+
+module schnauzer(s = 1.0) {
+    scale([s, s, s]) {
+        // Koerper
+        translate([0, 0, 14])
+            hull() {
+                translate([-8, 0, 0]) sphere(d = 12);
+                translate([8, 0, 0]) sphere(d = 12);
+            }
+        // 4 Beine
+        for (px = [-8, 8], py = [-3.6, 3.6])
+            translate([px, py, 0])
+                cylinder(h = 13, d = 4.2);
+        // Rute (aufgestellt)
+        translate([-12, 0, 16])
+            rotate([0, -25, 0])
+                cylinder(h = 7, d = 2.6);
+        // Hals
+        translate([9, 0, 16])
+            rotate([0, 28, 0])
+                cylinder(h = 9, d = 7.5);
+        // Kopf + Schnauzerbart + Augenbrauen + Ohren
+        translate([13, 0, 23]) {
+            // Schaedel
+            hull() {
+                sphere(d = 9);
+                translate([5, 0, -0.5]) cube([5, 5.5, 5.5], center = true);
+            }
+            // Typischer Schnauzer-Bart
+            translate([6.8, 0, -3.2])
+                hull() {
+                    cube([3.2, 5.2, 3.4], center = true);
+                    translate([0.8, 0, -2.5]) cube([2.2, 4.2, 2.0], center = true);
+                }
+            // Buschige Augenbrauen
+            for (sy = [-1.8, 1.8])
+                translate([3.2, sy, 2.8])
+                    rotate([0, 20, 0])
+                        cube([3.2, 1.8, 1.4], center = true);
+            // Kippohren
+            for (sy = [-3.2, 3.2])
+                translate([-0.8, sy, 4.2])
+                    rotate([sy > 0 ? 15 : -15, 20, 0])
+                        cube([3.2, 1.6, 4.8], center = true);
+        }
+    }
+}
+
+// Auswahl zum Drucken / Betrachten
+if (teil == "alle") {
+    color("#c89b6e") huette();
+    color("#9b3b2e") translate([0, 0, wand_hoehe + dach_abheben]) dach();
+    // Grosser Mittelschnauzer vor der Huette
+    color("#606770") translate([breite/2 - 14, -22, 0]) rotate([0, 0, -65]) schnauzer(1.0);
+    // Junges / Welpe direkt daneben
+    color("#8c949e") translate([breite/2 + 16, -20, 0]) rotate([0, 0, -110]) schnauzer(0.58);
+} else if (teil == "huette") {
+    huette();
+} else if (teil == "dach") {
+    // Druckfertig flach auf dem Druckbett
+    translate([0, 0, 4]) dach();
+} else if (teil == "hunde") {
+    translate([-18, 0, 0]) schnauzer(1.0);
+    translate([16, 0, 0]) schnauzer(0.58);
+}
+```
+
+#### Beispiel 2: Personalisierbarer Namens-Schlüsselanhänger (z. B. Leon, Dario, Jil & Zoe) 🔑
+- **Beispiel-Befehl an den Beifahrer:** *„Erstelle einen OpenSCAD Schlüsselanhänger mit dem Namen LEON und Schlüsselring-Öse.“*
+- **Tipp für den 3D-Druck:** Starte z. B. mit **Blau** und wechsle im Slicer ab Höhe `dicke` (3,6 mm) auf **Weiß** – so hebt sich der Name gestochen scharf ab!
+
+```openscad
+// =====================================================
+// Personalisierbarer Namens-Schluesselanhaenger
+// =====================================================
+beschriftung = "LEON";  // Wunschname eintragen (z. B. DARIO, JIL, ZOE)
+laenge = 62;            // Gesamtlaenge Grundplatte (mm)
+breite = 22;            // Hoehe/Breite (mm)
+dicke = 3.6;            // Plattendicke (mm)
+text_hoehe = 2.0;       // Reliefhoehe der Schrift (mm)
+text_groesse = 9.5;     // Schriftgroesse (mm)
+ecken_r = 5;            // Eckenrundung (mm)
+oesen_d = 12;           // Aussendurchmesser Oese (mm)
+loch_d = 5.2;           // Loch fuer Schluesselring (mm)
+$fn = 40;
+
+difference() {
+    union() {
+        // Abgerundete Grundplatte
+        hull() {
+            for (px = [ecken_r, laenge - ecken_r],
+                 py = [ecken_r, breite - ecken_r])
+                translate([px, py, 0])
+                    cylinder(h = dicke, r = ecken_r);
+        }
+        // Oese links
+        translate([0, breite/2, 0])
+            cylinder(h = dicke, d = oesen_d);
+        // Erhabene 3D-Beschriftung
+        translate([laenge/2 + 2.5, breite/2, dicke - 0.1])
+            linear_extrude(height = text_hoehe + 0.1)
+                text(beschriftung,
+                     size = text_groesse,
+                     font = "Liberation Sans:style=Bold",
+                     halign = "center",
+                     valign = "center");
+    }
+    // Loch in der Oese
+    translate([0, breite/2, -1])
+        cylinder(h = dicke + 2, d = loch_d);
+}
+```
+
 ---
 
 *ChatConnect – Entwickelt mit ❤️ für sichere, kreative und unkomplizierte Kommunikation in der Familie.*
